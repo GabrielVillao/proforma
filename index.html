@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f8fb">
+  <meta name="description" content="Generación asistida de certificados de fumigación desde documentos comerciales y de transporte.">
+  <title>FumigaDocs · Certificados</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1.0.4/css/bulma.min.css">
+  <link rel="stylesheet" href="styles.css?v=2.9.0">
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <script defer src="plantillas.js?v=2.9.0"></script>
+  <script defer src="app.js?v=2.9.0"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="#documentos" aria-label="FumigaDocs, ir al inicio"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M9 7h14M9 7v18M9 15h11" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></span><span>Fumiga<span class="brand-light">Docs</span></span></a>
+      <button type="button" id="clear" class="btn-quiet">Nuevo certificado <span aria-hidden="true">＋</span></button>
+    </div>
+  </header>
+
+  <main class="workspace" id="documentos">
+    <div class="page-title"><span class="kicker">GESTIÓN DOCUMENTAL · VERSIÓN 2.9</span><h1>Certificados de fumigación</h1><p>Carga los documentos y completa el certificado en un solo lugar.</p></div>
+
+    <section class="panel upload-panel" aria-labelledby="docs-heading">
+      <div class="panel-head"><h2 id="docs-heading">Documentos</h2><span class="panel-note">Archivos PDF</span></div>
+      <div class="document-grid">
+        <div class="document-box" id="invoiceDrop" role="group" aria-label="Cargar factura comercial">
+          <div class="doc-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M7 2.75h7l4 4V21.25H7A2 2 0 0 1 5 19.25V4.75a2 2 0 0 1 2-2Z" stroke="currentColor" stroke-width="1.5"/><path d="M14 3v5h4M8.5 12h6M8.5 15h6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></div>
+          <div class="doc-content"><strong>Factura comercial</strong><span class="document-sub" id="invoiceLabel">Seleccionar o arrastrar archivo</span></div>
+          <input aria-label="Factura comercial PDF" type="file" id="invoiceFile" accept=".pdf,application/pdf">
+          <button type="button" id="invoiceButton" class="upload-button">Examinar</button>
+        </div>
+        <div class="document-box" id="blDrop" role="group" aria-label="Cargar documento de transporte">
+          <div class="doc-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M7 2.75h7l4 4V21.25H7A2 2 0 0 1 5 19.25V4.75a2 2 0 0 1 2-2Z" stroke="currentColor" stroke-width="1.5"/><path d="M14 3v5h4M8.5 12h6M8.5 15h6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></div>
+          <div class="doc-content"><strong>Documento de transporte (BL)</strong><span class="document-sub" id="blLabel">Seleccionar o arrastrar archivo</span></div>
+          <input aria-label="Bill of Lading PDF" type="file" id="blFile" accept=".pdf,application/pdf">
+          <button type="button" id="blButton" class="upload-button">Examinar</button>
+        </div>
+      </div>
+      <div class="date-on-upload field"><label for="operationDate">Fecha de la operación</label><input id="operationDate" type="date" aria-describedby="operationDateHelp"><small id="operationDateHelp">Se utilizará inicialmente en el certificado y en ambas fechas del tratamiento; podrás corregirlas al revisar.</small></div>
+      <div class="panel-actions"><span class="privacy-hint"><span class="privacy-dot"></span> Lectura local en tu navegador</span><button type="button" id="extract" class="btn-primary">Extraer datos <span aria-hidden="true">→</span></button></div>
+      <div id="status" role="status" aria-live="polite" class="notice neutral" hidden></div>
+    </section>
+
+    <section id="editor" class="editor" hidden aria-labelledby="editor-heading">
+      <div class="editor-heading"><h2 id="editor-heading">Revisar certificado</h2><p>Consulta todos los contenedores del BL y corrige los datos del lote seleccionado antes de descargarlo.</p></div>
+      <section class="panel form-panel" aria-labelledby="general-heading">
+        <h3 id="general-heading">Datos del certificado</h3>
+        <div class="form-grid two">
+          <div class="field"><label for="certificate">Número de certificado</label><input id="certificate" autocomplete="off" placeholder="Ingresa el número" data-cell="L2"></div>
+          <div class="field"><label for="certificateDate">Fecha del certificado</label><input id="certificateDate" type="date" data-cell="K4"></div>
+        </div>
+      </section>
+      <section class="panel form-panel" aria-labelledby="shipping-heading">
+        <h3 id="shipping-heading">Mercancía y transporte</h3>
+        <div id="associationPanel" class="association-panel" hidden>
+          <div class="association-heading"><strong>Verificación de contenedores y lotes</strong><p>Revisa el BL original. Se admiten varios lotes por contenedor y un lote en varios contenedores. Separa los lotes con comas; marca «Revisado» solo tras comprobarlos. Las propuestas por orden NO se asignan automáticamente.</p></div>
+          <div class="table-scroll"><table class="association-table"><thead><tr><th>Contenedor</th><th>Lote(s) según el BL</th><th>Datos del BL</th><th>Confirmación</th></tr></thead><tbody id="associationRows"></tbody></table></div>
+          <p class="known-lots">Si un lote no aparece en el BL, el sistema impedirá generar el certificado.</p>
+        </div>
+        <div id="selectorWrap" class="selector-row" hidden><label for="shipment">Seleccionar contenedor</label><select id="shipment"></select><small id="selectorHelp">Puedes consultar todos los contenedores del BL; la factura aporta datos solo a su propio lote.</small></div>
+        <div id="documentCrosscheck" class="document-crosscheck" role="status" hidden></div>
+        <div id="fields" class="form-grid three"></div>
+        <div class="inline-alert" id="sourceWarnings" hidden></div>
+      </section>
+      <section class="panel form-panel" aria-labelledby="fumigation-heading">
+        <h3 id="fumigation-heading">Fechas de fumigación</h3>
+        <div class="form-grid two">
+          <div class="field"><label for="startDate">Fecha de inicio</label><div class="date-with-time"><input id="startDate" type="date" data-cell="E13"><span title="Hora fija de inicio">09:00</span></div></div>
+          <div class="field"><label for="endDate">Fecha de finalización</label><div class="date-with-time"><input id="endDate" type="date" data-cell="I13"><span title="Hora fija de finalización">11:30</span></div></div>
+        </div>
+        <label class="confirm-line discrepancy-check" id="confirmDiscrepancyWrap" hidden><input type="checkbox" id="confirmDiscrepancy"><span id="discrepancyLabel">He cotejado la diferencia de peso/volumen entre la factura y el BL y confirmado con los documentos de soporte qué datos consignar.</span></label>
+        <label class="confirm-line"><input type="checkbox" id="confirmOperation"><span>Confirmo que el tratamiento se realizó y que los datos de la plantilla corresponden a esta operación.</span></label>
+      </section>
+      <div id="validation" class="inline-alert validation" hidden></div>
+      <section class="export-panel" aria-label="Descargas"><span>Certificado</span><div class="export-buttons"><button id="excel" type="button" class="btn-secondary">Excel (.xlsx)</button><button id="pdf" type="button" class="btn-secondary">PDF (.pdf)</button><button id="both" type="button" class="btn-primary">Descargar ambos (.zip) <span aria-hidden="true">↓</span></button></div></section>
+      <div id="downloadResult" class="download-result" role="status" aria-live="polite" hidden></div>
+    </section>
+    <footer class="footer">FumigaDocs · Revisa la documentación antes de emitir el certificado.</footer>
+  </main>
+</body>
+</html>
